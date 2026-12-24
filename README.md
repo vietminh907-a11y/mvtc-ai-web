@@ -44,7 +44,7 @@ Mục **Bảo mật** ở thanh bên: khoá ngay, hẹn giờ tự khoá, bật/
 - Kẻ đã chiếm được quyền trên máy: có thể sửa cả máy chủ lẫn màn hình khoá, nên cảnh báo mã nguồn thay đổi chỉ bắt được sửa đổi thông thường, không chống được người đó.
 - Phần mềm độc hại hoặc người ngồi vào máy **khi kho đang mở**. Rời máy thì bấm Khoá ngay và khoá Windows (Win+L).
 - Mất cả mật khẩu lẫn mã khôi phục: dữ liệu mất hẳn.
-- Nội dung đã gửi cho AI khi bạn bật AI, nội dung gửi sang Canva, và các file bạn xuất ra hoặc tải về (PPTX, JSON, bản gốc): chúng nằm ngoài kho, không được mã hoá.
+- Nội dung đã gửi cho AI khi bạn cho phép dùng AI, nội dung gửi sang Canva, và các file bạn xuất ra hoặc tải về (PPTX, JSON, bản gốc): chúng nằm ngoài kho, không được mã hoá.
 - Người xoá thư mục `dulieu`. Hãy chép thư mục này ra USB định kỳ; bản chép vẫn được mã hoá.
 
 App chưa được đơn vị độc lập nào kiểm định. Không dùng cho tài liệu thuộc bí mật nhà nước: loại này phải theo quy định riêng về máy và phần mềm được phép.
@@ -91,13 +91,13 @@ Thanh bên có 5 mục: Trang chủ, Tài liệu, Hỏi AI, Tạo nội dung, Sl
 
 ## Mọi slide đều có hình
 
-Thứ tự chọn: ảnh của bạn hoặc ảnh lấy từ file Word/PowerPoint khớp nội dung slide → Quốc kỳ, cờ Đảng, sao vàng, trống đồng (chỉ cho bìa bài chính trị, quân đội, lịch sử) → hình vẽ minh hoạ theo chủ đề. Trong mục "Hình ảnh" của từng slide có thể đổi hình, tải ảnh lên, hoặc tả hình rồi bấm "AI vẽ hình" (cần bật AI).
+Thứ tự chọn: ảnh của bạn hoặc ảnh lấy từ file Word/PowerPoint khớp nội dung slide → Quốc kỳ, cờ Đảng, sao vàng, trống đồng (chỉ cho bìa bài chính trị, quân đội, lịch sử) → hình vẽ minh hoạ theo chủ đề. Trong mục "Hình ảnh" của từng slide có thể đổi hình, tải ảnh lên, hoặc tả hình rồi bấm "AI vẽ hình" (cần đội AI).
 
 Cách AI vẽ theo lời tả: liệt kê từng vật, số lượng, màu, chữ cần có → vẽ → app đếm lại trong bản vẽ → AI nhìn hình và chấm → còn sai thì vẽ lại, tối đa 3 lần, giữ bản ít lỗi nhất. Kết quả ghi ngay dưới ô tả hình; còn chỗ chưa đúng thì app nêu ra. AI nào không xem được ảnh thì chỉ có bước đếm. Khi dùng khoá ChatGPT, app gọi model tạo ảnh của OpenAI cho hình không có chữ, không có quân nhân, cờ (tính phí theo tài khoản OpenAI); các hình còn lại vẽ bằng SVG. Không vẽ bản đồ Việt Nam, Quốc huy, chân dung lãnh đạo.
 
 ## Thiết kế theo ý bạn
 
-Ô "Mong muốn thiết kế" khi tạo bài nhận lời tả thường: màu nền, màu chính, kiểu chữ, kiểu và nhịp chuyển cảnh, hình muốn có ở slide nào. Ví dụ: "nền trắng, xanh than và vàng, chữ không chân, chuyển cảnh mờ dần chậm rãi". Màu khó đọc được chỉnh độ đậm cho rõ chữ. Chưa bật AI, app vẫn hiểu màu, kiểu chữ, chuyển cảnh; yêu cầu vẽ hình thì cần AI.
+Ô "Mong muốn thiết kế" khi tạo bài nhận lời tả thường: màu nền, màu chính, kiểu chữ, kiểu và nhịp chuyển cảnh, hình muốn có ở slide nào. Ví dụ: "nền trắng, xanh than và vàng, chữ không chân, chuyển cảnh mờ dần chậm rãi". Màu khó đọc được chỉnh độ đậm cho rõ chữ. Chưa nối AI, app vẫn hiểu màu, kiểu chữ, chuyển cảnh; yêu cầu vẽ hình thì cần AI.
 
 ## Phân tích và logic bài giảng (js/slide/phantich.js)
 
@@ -142,7 +142,7 @@ Mở một bài trình chiếu, khung bên phải là chỗ nói chuyện với 
 - Nút + để đính kèm tài liệu, tệp CSV hoặc ảnh.
 - Mỗi lần sửa đều qua kiểm định với tài liệu; lỗi được trả lại để Sao sửa tiếp.
 
-Chưa bật AI thì Sao chỉ đổi giao diện, chuyển cảnh, xoá hoặc chuyển slide, nêu dàn ý mẫu, kiểm tra định dạng và kiểm tra với tài liệu.
+Chưa nối AI thì Sao chỉ đổi giao diện, chuyển cảnh, xoá hoặc chuyển slide, nêu dàn ý mẫu, kiểm tra định dạng và kiểm tra với tài liệu.
 
 ## Dạng bài, màu sắc, chuyển cảnh (js/slide/mau.js)
 
@@ -219,19 +219,25 @@ Nút "Cảm hứng thiết kế" mở trang tìm kiếm Pinterest, Dribbble, Can
 3. Vào **Settings → Pages**, ở mục **Source** chọn **Deploy from a branch**, chọn nhánh `main` và thư mục `/ (root)`, bấm **Save**.
 4. Sau 1–2 phút, app chạy tại `https://<tên-tài-khoản>.github.io/mvtc-ai/`.
 
-## Bật AI khi chạy trên GitHub
+## Đội AI: Claude, ChatGPT, Gemini cùng làm
 
-Ngoài Claude, app không tự có AI. Bấm "Chưa bật AI" ở cuối thanh bên, chọn nhà cung cấp rồi dán API key:
+Bấm **Đội AI** ở cuối thanh bên, dán khoá của từng hãng, bấm **Kiểm tra và dùng**. Chưa dán khoá mà giao việc cho AI thì màn hình này tự mở, dán xong app làm tiếp việc đang dở.
 
-- **Claude**: khoá Anthropic. Để trống ô Model thì app hỏi Anthropic danh sách model của khoá và dùng Claude Opus mới nhất mà khoá gọi được, ví dụ `claude-opus-5-6`; Anthropic ra Opus mới thì app tự chuyển, không phải sửa mã. Gõ tên model nếu muốn cố định, ví dụ `claude-fable-5-2`.
-- **ChatGPT**: khoá OpenAI Platform, mặc định dùng `gpt-6.3-astra` (giá 8 USD / 1 triệu token vào, 40 USD / 1 triệu token ra, theo trang OpenAI tháng 12/2026). Ô Model chọn được model khác, kể cả Codex. App gửi `store: false` để OpenAI không lưu câu trả lời cho việc xem lại.
-- **Gemini**: khoá Google AI Studio, app tự chọn model Gemini Pro mới nhất.
+Cách phối hợp (`js/core/core.js`, `AI.council` và `AI.relay`):
 
-Bấm **Kiểm tra khoá** để xem danh sách model, rồi **Lưu và dùng**.
+- **Hỏi AI, chế độ Kỹ** và các bản viết trong mục Tạo: các AI viết nháp độc lập cùng lúc → trưởng nhóm đối chiếu nháp với tài liệu, viết bản cuối → AI khác sửa chỗ chưa khớp tài liệu.
+- **Chế độ Nhanh**: một AI trả lời.
+- **Tạo slide**: chia nhau đọc tài liệu → một AI phân tích phản biện → cả nhóm lên dàn ý → trưởng nhóm viết → AI khác biên tập.
+- **Sao**: việc cho cả bài thì cả nhóm góp ý, sửa nhỏ thì một AI làm. AI duyệt hình khác với AI vẽ.
+- Trưởng nhóm là Claude, rồi tới ChatGPT, Gemini. AI nào lỗi (hết tiền, quá lượt, mất mạng) thì nghỉ 3 phút, AI còn lại làm tiếp.
 
-- Khoá chỉ lưu trong trình duyệt của người dùng và gửi thẳng tới máy chủ của nhà cung cấp đã chọn.
-- Mỗi người dùng phải tự dán khoá của mình. Đừng ghi khoá vào code, vì ai mở trang cũng đọc được.
-- Không có khoá, app vẫn chạy ở chế độ ngoại tuyến (quản lý nguồn, ghi chú), nhưng các chức năng AI không hoạt động.
+Model mặc định: Claude Opus mới nhất mà khoá gọi được, `gpt-6.3-astra`, Gemini Pro mới nhất. Đổi ở mục "Chọn model".
+
+- Khoá chỉ lưu trong trình duyệt của người dùng và gửi thẳng tới hãng tương ứng. Gói tháng của Claude, ChatGPT, Gemini không thay được khoá API.
+- Đừng ghi khoá vào mã nguồn: ai mở trang cũng đọc được và tiêu tiền của bạn.
+- Mỗi hãng tính tiền riêng. Chế độ Kỹ gọi cả ba nên tốn hơn chế độ Nhanh.
+- Mở trong Claude thì chỉ có Claude, vì trang ở đó không gọi được máy chủ khác.
+- Chưa có khoá, app vẫn quản lý tài liệu, trích nguyên văn và dựng slide cơ bản.
 
 ## Chạy thử trên máy
 

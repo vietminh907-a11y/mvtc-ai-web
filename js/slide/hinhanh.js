@@ -250,7 +250,7 @@ Trả về JSON: {"scene":"một câu tả toàn cảnh","items":[{"id":"thuyen"
     const r = await AI.json(`Bạn là người duyệt hình, không phải người vẽ. Nhìn hình kèm theo, so với danh mục. Chỉ nói điều thật sự nhìn thấy; nghi ngờ thì coi là chưa đạt.
 DANH MỤC: ${JSON.stringify({ canh: b.scene, vat: b.items, chu: b.labels, phong_cach: b.style || '', tranh: b.avoid || [] })}
 Với từng vật: đếm, xem có nhận ra ngay là vật đó không, đúng màu, đúng chỗ không. Rồi xem lỗi chung: vật dính hoặc đè nhau khó nhìn, sai tỉ lệ, méo, hở nền, lơ lửng, người thiếu hoặc thừa tay chân, chữ sai.
-Trả về JSON: {"items":[{"id":"","seen":số đếm được,"ok":true,"note":"sai ở đâu"}],"faults":["lỗi chung, kèm cách sửa"],"score":0 đến 10}`, { images: [blob], tier: 'default', signal });
+Trả về JSON: {"items":[{"id":"","seen":số đếm được,"ok":true,"note":"sai ở đâu"}],"faults":["lỗi chung, kèm cách sửa"],"score":0 đến 10}`, { images: [blob], tier: 'default', signal, seat: 1 });
     const bad = b.items.flatMap(it => { const x = (r.items || []).find(y => y.id === it.id); return !x || x.ok !== false ? [] : [`“${it.what}”: ${x.note || 'chưa đúng'}`]; });
     return { bad: [...bad, ...(r.faults || []).map(String).filter(Boolean)].slice(0, 8), score: +r.score || 0 };
   },
@@ -267,7 +267,7 @@ Trả về JSON: {"items":[{"id":"","seen":số đếm được,"ok":true,"note"
   async draw(nb, s, T, { want = '', signal, budget = 240000, kieu = '' } = {}) {
     if (AI.mode === 'offline') throw new Error('offline');
     const that = kieu === 'that';
-    if (that && !AI.canImage()) throw new Error('Tranh chân thực cần khoá ChatGPT có model tạo ảnh (Cài đặt AI). Với Claude, app vẽ được kiểu tranh phẳng; muốn ảnh thật thì bấm “Tìm ảnh thật”.');
+    if (that && !AI.canImage()) throw new Error('Tranh chân thực cần có ChatGPT trong đội AI, với khoá dùng được model tạo ảnh. Với Claude, app vẽ được kiểu tranh phẳng; muốn ảnh thật thì bấm “Tìm ảnh thật”.');
     const pos = s.img?.pos === 'spot' || s.img?.pos === 'bg' ? s.img.pos : COVERS.includes(s.layout) ? 'bg' : 'right', [w, h] = Art.size(pos), t0 = Date.now(), say = t => App.busyMsg(t);
     const cur = s.img?.kind === 'lib' && (nb.images || []).find(m => m.id === s.img.id), prev = want && cur?.brief ? cur : null;
     say('Đang lập danh mục chi tiết của hình…');

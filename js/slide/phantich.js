@@ -86,7 +86,7 @@ const Logic = {
 Trả về JSON: {"thesis":"","arguments":[{"claim":"","basis":"","why":"","so":"","sources":["S1-2"],"strength":""}],"links":[{"from":1,"to":2,"type":""}],"hard":[{"what":"","how":""}],"gaps":[""],"questions":[{"q":"","answer":"","sources":[]}]}
 
 TÀI LIỆU:
-${material}`, { tier: 'deep' });
+${material}`, { tier: 'deep', seat: 1 });
     const idx = Cite.index(nb), ids = a => [...new Set((a || []).map(x => String(x).replace(/[\[\]]/g, '')))].filter(i => idx.has(i)), all = r.arguments || [], map = new Map(); let k = 0;
     const args = all.filter((a, i) => {
       a.sources = ids(a.sources); if (!a.claim || !a.sources.length) return false;
@@ -123,7 +123,7 @@ ${material}`, { tier: 'deep' });
   async deep() {
     const nb = App.nb(), d = nb.deck; App.busy(true, 'Đang phân tích chuyên sâu tài liệu…');
     try { const a = await this.analyze(nb, `Bài: "${d.title}".`, sourcesBrief(nb, 90000)); if (nb.deck !== d) return; d.analysis = a; App.save(); this.show(); }
-    catch (e) { toast(e.message === 'offline' ? 'Phân tích chuyên sâu cần bật AI. Phần kiểm tra logic vẫn chạy được khi chưa bật.' : e.message, 'err'); }
+    catch (e) { toast(e.message === 'offline' ? 'Phân tích chuyên sâu cần nối đội AI. Phần kiểm tra logic vẫn chạy được khi chưa nối.' : e.message, 'err'); }
     finally { App.busy(false); }
   }
 };

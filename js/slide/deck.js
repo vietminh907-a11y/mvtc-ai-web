@@ -267,6 +267,7 @@ const Deck = {
   async generate(opt) {
     const nb = this.nb();
     if (!nb.sources.some(s => s.on)) return toast('Hãy bật ít nhất một nguồn.', 'err');
+    await App.needAI();
     App.busy(true, 'Đang dựng bài trình chiếu…');
     opt.genre ||= Style.detect(nb);
     const G = GENRES[opt.genre] || GENRES.business;
@@ -347,17 +348,21 @@ const Deck = {
     let cur = [], len = 0;
     for (const c of all) { if (len + c.text.length > size && cur.length) { parts.push(cur); cur = []; len = 0; } cur.push(c); len += c.text.length; }
     if (cur.length) parts.push(cur);
-    const notes = [];
-    for (const [i, p] of parts.entries()) {
-      App.busyMsg(`Bước 2/5 · Soát xét toàn bộ tài liệu, phần ${i + 1}/${parts.length}…`);
-      const r = await AI.json(`Bạn đang đọc PHẦN ${i + 1}/${parts.length} của tài liệu (đọc theo đúng thứ tự). ${goal}
+    // Có nhiều AI thì chia nhau đọc cùng lúc, ghép lại theo đúng thứ tự tài liệu
+    const got = [], W = Math.min(parts.length, AI.team().length || 1); let at = 0;
+    if (AI.team().length > 1) log(`Đội AI: ${AI.names()}. Chia nhau đọc, cùng lên dàn ý, trưởng nhóm viết, AI khác biên tập`);
+    const read = async seat => { while (at < parts.length) {
+      const i = at++, p = parts[i];
+      App.busyMsg(`Bước 2/5 · ${W > 1 ? W + ' AI cùng đọc' : 'Soát xét'} toàn bộ tài liệu, phần ${i + 1}/${parts.length}…`);
+      got[i] = await AI.json(`Bạn đang đọc PHẦN ${i + 1}/${parts.length} của tài liệu (đọc theo đúng thứ tự). ${goal}
 Ghi chép đầy đủ, trung thành, theo đúng trình tự xuất hiện trong tài liệu: đề mục, khái niệm và định nghĩa, luận điểm, dẫn chứng, mốc thời gian, con số, câu trích nổi bật. Không bỏ sót ý chính, không thêm điều tài liệu không nói. Mỗi ý kèm mã đoạn [Sx-y].
 Trả về JSON: {"sections":[{"heading":"đề mục (giữ nguyên cách đánh số của tài liệu nếu có)","points":[{"kind":"khái niệm|luận điểm|dẫn chứng|đặc điểm|ý nghĩa|nguyên nhân|kết quả|bài học","text":"≤ 30 từ","sources":["S1-2"]}],"dates":[{"when":"","what":"","source":""}],"numbers":[{"value":"","meaning":"","source":""}],"quotes":[{"text":"","by":"","source":""}]}]}
 
 PHẦN ${i + 1}:
-${p.map(c => `[${c.id}] ${c.text}`).join('\n\n')}`, { tier: 'default' });
-      notes.push(...(r.sections || []));
-    }
+${p.map(c => `[${c.id}] ${c.text}`).join('\n\n')}`, { tier: 'default', seat });
+    } };
+    await Promise.all(Array.from({ length: W }, (_, w) => read(w)));
+    const notes = got.flatMap(r => r.sections || []);
     const nf = Verify.notes(notes, nb);
     log(`Bước 2 · Đọc ${parts.length} phần · agent giữ ${nf.kept} ý có căn cứ, loại ${nf.dropped} ý không khớp đoạn nguồn`, true);
     App.busyMsg('Bước 3/5 · Phân tích chuyên sâu: luận điểm, căn cứ, quan hệ giữa các ý…');
@@ -377,7 +382,7 @@ ${struct ? `Cấu trúc bắt buộc cho dạng bài này: ${struct}. Không l�
 3. Mỗi slide có "role" (đặt vấn đề, luận điểm, căn cứ, lý giải, liên hệ, chốt) và "link" là lý do slide sau nối tiếp slide này. Bỏ một slide đi mà mạch bài không đứt thì slide đó chưa đáng có. Kết luận không đưa điều mới.${PT}
 Trả về JSON: {"title":"","purpose":"","message":"thông điệp xuyên suốt","requirements":[""],"slides":[{"layout":"","title":"","purpose":"slide này truyền đạt điều gì","role":"","link":"","from":["đề mục/ý trong ghi chép"]}]}
 
-GHI CHÉP TOÀN BỘ TÀI LIỆU: ${JSON.stringify(notes)}`, { tier: 'deep' });
+GHI CHÉP TOÀN BỘ TÀI LIỆU: ${JSON.stringify(notes)}`, { tier: 'deep', council: true, onStep: t => log('Dàn ý · ' + t) });
     let oc = Verify.outline(outline, notes);
     if (oc.missing.length || oc.disorder) {
       App.busyMsg('Agent kiểm định · dàn ý thiếu phần hoặc sai trình tự, đang sửa…');
@@ -422,7 +427,7 @@ DECK: ${JSON.stringify(deck)}
 LỖI AGENT KIỂM ĐỊNH ĐÃ PHÁT HIỆN (phải sửa hết): ${JSON.stringify(pre)}
 LỖI LOGIC BÀI GIẢNG (sửa trong phạm vi tài liệu; tài liệu không có thì để nguyên, không bịa): ${JSON.stringify(lo)}
 
-ĐOẠN NGUỒN GỐC:${orig}`, { tier: 'deep' });
+ĐOẠN NGUỒN GỐC:${orig}`, { tier: 'deep', seat: 1, onBy: p => log('Biên tập bởi ' + PROVIDERS[p].name) });
       if (rev?.slides?.length >= Math.max(3, (deck.slides || []).length - 1)) deck = rev;
       log('Bước 5 · Biên tập xong, chuyển agent kiểm định vòng cuối');
     } catch (e) { if (e.message === 'offline') throw e; log('Bước 5 · Biên tập lỗi: ' + e.message, false); }

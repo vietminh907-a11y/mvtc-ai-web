@@ -26,7 +26,7 @@ const Sao = {
     const steps = (m.steps || []).length ? `<ul class="sao-steps">${m.steps.map((s, k) => `<li class="${s.bad ? 'bad' : run && k === m.steps.length - 1 && !s.done ? 'run' : 'ok'}">${s.n ? `<button type="button" class="linkbtn" data-saogo="${s.n}">${esc(s.t)}</button>` : esc(s.t)}</li>`).join('')}</ul>` : '';
     const d = App.nb().deck;
     const opts = (m.options || []).length ? `<div class="sao-opts">${m.options.map((o, k) => { const s = this.preview(o, d); return s ? `<button type="button" data-saopick="${i}:${k}" aria-pressed="${m.picked === k}">${Deck.render(s, o.theme || d.theme)}<span>${esc(o.label || 'Phương án ' + (k + 1))}</span></button>` : ''; }).join('')}</div>` : '';
-    return `<div class="sao-ai">${this.STAR}<div>${steps}<div class="mdx">${m.text ? md(m.text) : run ? '<span class="typing">Đang xem bài của bạn…</span>' : ''}</div>${opts}${m.needAI ? '<button type="button" class="btn sm" data-do="ai">Bật AI</button>' : ''}${!run && this.last?.m === m && !m.undone ? '<button type="button" class="link" data-saoundo>Hoàn tác lượt này</button>' : ''}${m.undone ? '<small class="muted">Đã hoàn tác.</small>' : ''}${end && !run && m.next?.length ? this.chips(m.next) : ''}</div></div>`;
+    return `<div class="sao-ai">${this.STAR}<div>${steps}<div class="mdx">${m.text ? md(m.text) : run ? '<span class="typing">Đang xem bài của bạn…</span>' : ''}</div>${opts}${m.needAI ? '<button type="button" class="btn sm" data-do="ai">Nối đội AI</button>' : ''}${!run && this.last?.m === m && !m.undone ? '<button type="button" class="link" data-saoundo>Hoàn tác lượt này</button>' : ''}${m.undone ? '<small class="muted">Đã hoàn tác.</small>' : ''}${end && !run && m.next?.length ? this.chips(m.next) : ''}</div></div>`;
   },
   bar() {
     const p = this.pick, at = $('#sao-at'); if (!at) return;
@@ -200,6 +200,8 @@ Người dùng đang xem slide ${Deck.cur + 1}.${at ? ` Họ đã chọn ${at.te
 YÊU CẦU: ${text}`;
   },
 
+  // Việc cho cả bài hoặc việc sáng tạo thì cả đội cùng góp ý; sửa lặt vặt chỉ cần một AI cho nhanh
+  big: /cả bài|cả bộ|toàn bài|toàn bộ|mọi slide|các slide|phương án|lời giảng|viết lại|sinh động|hay hơn|logic|dàn ý|dàn bài/i,
   /* ---------- Một lượt trò chuyện ---------- */
   async send(text) {
     text = String(text || '').trim();
@@ -215,11 +217,11 @@ YÊU CẦU: ${text}`;
     this.draw();
     try {
       if (AI.mode === 'offline') await this.quick(run, text);
-      else m.text = await AI.ask([...hist, { role: 'user', content: this.prompt(nb, text, at, files) }], { tools: this.tools(run), signal: ctrl.signal, tier: 'default', steps: 30, onText: ({ text }) => { m.text = text; const el = $('#sao-log .sao-ai:last-child .mdx'); if (el && App.nb() === nb) { el.innerHTML = md(text); this.scroll(); } } });
+      else m.text = await AI.ask([...hist, { role: 'user', content: this.prompt(nb, text, at, files) }], { tools: this.tools(run), signal: ctrl.signal, tier: 'default', steps: 30, council: this.big.test(text), onStep: t => { m.steps.push({ t, done: true }); this.draw(); }, onText: ({ text }) => { m.text = text; const el = $('#sao-log .sao-ai:last-child .mdx'); if (el && App.nb() === nb) { el.innerHTML = md(text); this.scroll(); } } });
       m.text ||= run.before ? 'Đã sửa xong.' : 'Tôi chưa thay đổi gì. Bạn nói rõ hơn giúp tôi nhé.';
     } catch (e) {
       const stop = ctrl.signal.aborted || e.name === 'AbortError';
-      m.text = stop ? 'Đã dừng.' + (run.before ? ' Những phần đã sửa vẫn được giữ.' : '') : e.message === 'offline' ? 'AI chưa bật.' : 'Tôi gặp lỗi: ' + e.message;
+      m.text = stop ? 'Đã dừng.' + (run.before ? ' Những phần đã sửa vẫn được giữ.' : '') : e.message === 'offline' ? 'Chưa nối đội AI.' : 'Tôi gặp lỗi: ' + e.message;
       m.needAI = e.message === 'offline';
     }
     this.ctrl = null; m.steps.forEach(s => { s.done = true; });
@@ -238,7 +240,7 @@ YÊU CẦU: ${text}`;
     m.picked = k; Deck.cur = o.slide - 1; await Img.dress(nb, nb.deck); await Deck.recheck(); Deck.afterChange(); this.draw();
   },
 
-  /* ---------- Chưa bật AI: vẫn làm được các lệnh đơn giản ---------- */
+  /* ---------- Chưa nối AI: vẫn làm được các lệnh đơn giản ---------- */
   async quick(run, text) {
     const t = fold(text), T = Object.fromEntries(this.tools(run).map(x => [x.name, x.execute])), n = (t.match(/\d+/g) || []).map(Number), m = run.m, cur = /slide nay|trang nay/.test(t) ? Deck.cur + 1 : 0;
     const theme = [['oliu', /o liu|xanh o liu|giao trinh (vang|o liu)/], ['dodo', /do do|giao trinh do|do (va )?kem giao trinh/], ['giaydo', /giay kem (tren )?nen do|nen do giay kem|chinh luan do/], ['luado', /lua do|anh kim|lua anh/], ['nghiquyet', /nghi quyet/], ['hoinghi', /nha nuoc|phap luat|xanh than/], ['armylight', /giay kem/], ['army', /quan doi/], ['heritage', /dien anh|co dien/], ['lacquer', /son mai/], ['parchment', /giay do/], ['swiss', /thuy si|toi gian/], ['plate', /khoa hoc/], ['night', /dem|nen toi/], ['carmine', /do son/]].find(([, re]) => re.test(t));
@@ -257,9 +259,9 @@ YÊU CẦU: ${text}`;
     else if (/giao dien|mau|kieu|phong cach/.test(t) && theme) { await T.set_style({ theme: theme[0] }); m.text = `Đã đổi sang giao diện ${THEMES[theme[0]].name}.`; }
     else if (/giao dien|phuong an mau/.test(t)) { T.show_options({ options: (MAU.civic(run.nb, run.nb.deck) ? ['nghiquyet', 'army', 'hoinghi', 'armylight'] : ['plate', 'swiss', 'parchment', 'night']).map(k => ({ label: THEMES[k].name, slide: Deck.cur + 1, theme: k })) }); m.text = 'Bạn bấm vào một giao diện để dùng.'; }
     else if (/dinh dang|trinh bay|dau cau/.test(t)) { const r = await T.check_format({ fix: true }); m.text = (r.da_sua ? `Đã sửa ${r.da_sua} chỗ về dấu câu, khoảng trắng, kiểu ngày. ` : '') + (r.con_lai.length ? 'Các chỗ nên xem lại:\n' + r.con_lai.map(x => '- ' + x).join('\n') : 'Định dạng cả bài đã thống nhất.'); }
-    else if (/dan bai|dan y|bo cuc bai|y dinh/.test(t)) { const k = run.nb.deck.plan || MAU.pick(run.nb, { genre: run.nb.deck.genre }), P = MAU.PLANS[k]; m.text = P ? `Dàn ý mẫu cho dạng **${P.name}**:\n` + P.outline.split(' → ').map((x, i) => `${i + 1}. ${x}`).join('\n') + '\n\nKhi bật AI, tôi lập dàn ý riêng từ tài liệu của bạn.' : 'Các dạng bài tôi biết:\n' + Object.values(MAU.PLANS).map(x => `- **${x.name}**: ${x.outline}`).join('\n'); m.needAI = true; }
+    else if (/dan bai|dan y|bo cuc bai|y dinh/.test(t)) { const k = run.nb.deck.plan || MAU.pick(run.nb, { genre: run.nb.deck.genre }), P = MAU.PLANS[k]; m.text = P ? `Dàn ý mẫu cho dạng **${P.name}**:\n` + P.outline.split(' → ').map((x, i) => `${i + 1}. ${x}`).join('\n') + '\n\nKhi nối đội AI, tôi lập dàn ý riêng từ tài liệu của bạn.' : 'Các dạng bài tôi biết:\n' + Object.values(MAU.PLANS).map(x => `- **${x.name}**: ${x.outline}`).join('\n'); m.needAI = true; }
     else if (/kiem (tra|dinh)/.test(t)) { const r = await T.check_deck(); m.text = r.can_sua_tiep ? 'Còn các chỗ cần xem lại:\n' + r.can_sua_tiep.map(x => '- ' + x).join('\n') : 'Cả bài khớp tài liệu và không tràn chữ.'; }
-    else { m.text = 'Việc này cần AI. Khi chưa bật AI, tôi chỉ làm được: đổi giao diện, màu, chuyển cảnh, bật thu phóng, kiểm tra logic, xoá hoặc chuyển slide, nêu dàn bài mẫu, kiểm tra định dạng và kiểm tra với tài liệu.'; m.needAI = true; m.next = ['Cho tôi chọn giao diện', 'Kiểm tra định dạng', 'Kiểm tra với tài liệu']; }
+    else { m.text = 'Việc này cần đội AI. Khi chưa nối, tôi chỉ làm được: đổi giao diện, màu, chuyển cảnh, bật thu phóng, kiểm tra logic, xoá hoặc chuyển slide, nêu dàn bài mẫu, kiểm tra định dạng và kiểm tra với tài liệu.'; m.needAI = true; m.next = ['Cho tôi chọn giao diện', 'Kiểm tra định dạng', 'Kiểm tra với tài liệu']; }
   },
 
   bind() {

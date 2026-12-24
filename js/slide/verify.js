@@ -168,6 +168,7 @@ const Verify = {
     return { cites, bad };
   },
   /* Sửa câu trả lời theo lỗi đã phát hiện; chỉ nhận bản sửa khi ít lỗi hơn bản cũ */
+  // Người soát là AI khác với người viết (ghế 1)
   async revise(text, task, ctx, nb, signal) {
     const a = this.answer(text, nb); if (!a.bad.length || AI.mode === 'offline') return { text, ...a, fixed: 0 };
     const out = await AI.ask(`Bản nháp dưới đây có chỗ chưa khớp tài liệu. Viết lại bản hoàn chỉnh, chỉ dùng thông tin trong TÀI LIỆU; con số, tên riêng, mốc thời gian đúng nguyên văn; mỗi khẳng định kèm mã đoạn [Sx-y] chứa đúng thông tin đó; phép tính tự suy ra thì nói rõ là tính từ số nào; ý không có căn cứ thì bỏ. Giữ giọng văn và cấu trúc, không nhắc tới việc sửa.
@@ -177,7 +178,7 @@ BẢN NHÁP:
 ${text}
 
 TÀI LIỆU:
-${ctx}`, { tier: 'deep', signal });
+${ctx}`, { tier: 'deep', signal, seat: 1 });
     const b = this.answer(out, nb);
     return out.trim() && b.bad.length < a.bad.length ? { text: out, ...b, fixed: a.bad.length - b.bad.length } : { text, ...a, fixed: 0 };
   },

@@ -11,6 +11,7 @@ const Studio = {
     const nb = App.nb();
     if (!nb.sources.some(s => s.on)) return toast('Hãy bật ít nhất một nguồn.', 'err');
     if (kind === 'deck') return App.openDeckDialog();
+    await App.needAI();
     App.busy(true, 'Đang tạo ' + ({ mindmap: 'sơ đồ tư duy', quiz: 'bài trắc nghiệm', audio: 'podcast tổng quan' }[kind] || TOOLS[kind].title.toLowerCase()) + '…');
     try {
       let note;
@@ -25,7 +26,7 @@ const Studio = {
   },
   async text(nb, kind) {
     try {
-      const src = sourcesBrief(nb, 60000), out = await AI.ask(`${TOOLS[kind].prompt}\nViết bằng tiếng Việt, chỉ dùng thông tin trong nguồn, phủ đủ các phần quan trọng của mọi nguồn, nêu số liệu cụ thể.\n\nNGUỒN:\n${src}`, { tier: 'deep' });
+      const src = sourcesBrief(nb, 60000), out = await AI.ask(`${TOOLS[kind].prompt}\nViết bằng tiếng Việt, chỉ dùng thông tin trong nguồn, phủ đủ các phần quan trọng của mọi nguồn, nêu số liệu cụ thể.\n\nNGUỒN:\n${src}`, { tier: 'deep', council: true, onStep: t => App.busyMsg(t + '…') });
       App.busyMsg('Đang tự kiểm tra lại với tài liệu…');
       return (await Verify.revise(out, TOOLS[kind].prompt, src, nb).catch(() => ({ text: out }))).text;
     } catch (e) {

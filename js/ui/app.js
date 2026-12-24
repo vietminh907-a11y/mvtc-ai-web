@@ -77,7 +77,7 @@ const App = {
   /* Bộ slide cũ chưa có hình: gắn hình ngay khi mở sổ tay */
   async dressOld() { const nb = this.nb(), d = nb.deck; if (!d || d.slides.every(s => s.img)) return; await Img.load(nb); await Img.dress(nb, d); this.save(); this.renderStudio(); },
   refreshAI() {
-    const p = $('#ai-pill'); p.firstElementChild.textContent = AI.label(); p.dataset.mode = AI.mode;
+    const p = $('#ai-pill'); p.firstElementChild.textContent = AI.label(); p.dataset.mode = AI.mode; p.title = AI.mode === 'api' ? 'Đội AI: ' + AI.names(Object.keys(PROVIDERS).filter(k => AI.cfg.keys[k])) : 'Đội AI';
     $('#pptx-btn').hidden = !(window.PptxGenJS && (AI.downloads || !AI.inClaude));
     $('#exp-nb').hidden = !(AI.downloads || !AI.inClaude);
     this.renderOverview();
@@ -177,6 +177,7 @@ const App = {
     q = q.trim(); const nb = this.nb();
     if (!q || this.ctrl) return;
     if (!nb.sources.some(s => s.on)) return toast('Hãy thêm hoặc bật ít nhất một nguồn trước.', 'err');
+    await this.needAI(); if (this.ctrl || this.nb() !== nb) return;
     nb.chat.push({ role: 'user', text: q });
     const m = { role: 'ai', text: '', steps: [] }; nb.chat.push(m);
     this.renderChat();
@@ -210,7 +211,8 @@ ${ctx || '(không tìm thấy đoạn khớp — hãy dùng search_sources hoặ
 CÂU HỎI: ${q}`;
     try {
       const text = await AI.ask([...hist, { role: 'user', content: prompt }], {
-        tools, signal: this.ctrl.signal, tier: deep ? 'deep' : 'default',
+        tools, signal: this.ctrl.signal, tier: deep ? 'deep' : 'default', council: deep,
+        onStep: t => { m.steps.push(t); if (!m.text) { el.innerHTML = `<span class="typing">${esc(t)}…</span>`; } }, onBy: p => m.steps.push('Bản cuối: ' + PROVIDERS[p].name + ' · ' + (AI.cfg.models[p] || (p === 'anthropic' && AI._best) || PROVIDERS[p].model)),
         onText: ({ text }) => { m.text = text; el.innerHTML = md(text); this.scrollChat(); }
       });
       m.text = text;
@@ -219,7 +221,7 @@ CÂU HỎI: ${q}`;
         const r = await Verify.revise(text, q, ctx, nb, this.ctrl.signal).catch(e => { if (e.name === 'AbortError') throw e; return { text, cites: 0, bad: [] }; });
         m.text = r.text; m.steps.push(`Tự kiểm tra ${r.cites} trích dẫn: ${r.fixed ? `đã sửa ${r.fixed} chỗ` : ''}${r.fixed && r.bad.length ? ', ' : ''}${r.bad.length ? `còn ${r.bad.length} chỗ nên xem lại: ${r.bad.slice(0, 3).join('; ')}` : r.fixed ? '' : 'khớp với tài liệu'}`);
       } else { const r = Verify.answer(text, nb); if (r.bad.length) m.steps.push(`Nên xem lại: ${r.bad.slice(0, 3).join('; ')}`); }
-      if (AI.mode === 'api') m.steps.push('Mô hình: ' + PROVIDERS[AI.provider].name + ' · ' + (AI.cfg.models[AI.provider] || PROVIDERS[AI.provider].model));
+
     } catch (e) {
       if (e.name === 'AbortError' || /abort/i.test(e.message)) m.text ||= '_Đã dừng._';
       else if (e.message === 'offline') { const r = this.offlineAnswer(nb, q, hits); m.text = r.text; pendingDeck = r.deck; m.steps.push('Trả lời bằng trích đoạn (chế độ ngoại tuyến)'); }
@@ -257,7 +259,7 @@ CÂU HỎI: ${q}`;
       const best = sentences(h.c.text).map(s => ({ s, sc: tokens(s).filter(t => qt.has(t)).length })).sort((a, b) => b.sc - a.sc)[0];
       if (best && best.sc) picks.push(`- ${best.s} [${h.c.id}]`);
     }
-    return { text: `**Các đoạn khớp nhất trong nguồn:**\n${picks.join('\n') || hits.slice(0, 3).map(h => `- ${h.c.text.slice(0, 220)}… [${h.c.id}]`).join('\n')}\n\nĐang chưa bật AI nên app chỉ trích nguyên văn. Mở trong Claude hoặc nhập API key để có câu trả lời tổng hợp.` };
+    return { text: `**Các đoạn khớp nhất trong nguồn:**\n${picks.join('\n') || hits.slice(0, 3).map(h => `- ${h.c.text.slice(0, 220)}… [${h.c.id}]`).join('\n')}\n\nChưa nối đội AI nên app chỉ trích nguyên văn từ tài liệu.` };
   },
 
   /* ---------- Hộp thoại và xem nội dung ---------- */
@@ -266,7 +268,12 @@ CÂU HỎI: ${q}`;
     const d = $('#modal'); d.hidden = false; onOpen?.(d);
     setTimeout(() => ($('#modal-body input, #modal-body textarea, #modal-body button') || $('#modal-x')).focus(), 30);
   },
-  closeModal() { $('#modal').hidden = true; Audio2.stop(); },
+  closeModal() { $('#modal').hidden = true; Audio2.stop(); const go = this.afterAI; if (go) { this.afterAI = null; this.skipAI = AI.mode === 'offline'; go(); } },
+  /* Việc cần AI mà chưa nối: hỏi đúng một lần, nối xong (hoặc bỏ qua) thì làm tiếp việc đang dở */
+  needAI() {
+    if (AI.mode !== 'offline' || this.skipAI || (Vault.on && !Vault.send)) return Promise.resolve();
+    return new Promise(ok => { this.settings(); this.afterAI = ok; });
+  },
   confirm(msg, yes) {
     this.modal('Xác nhận', `<p>${esc(msg)}</p><div class="row end"><button class="btn" data-close>Huỷ</button><button class="btn danger" id="cf-yes">Đồng ý</button></div>`);
     $('#cf-yes').onclick = () => { this.closeModal(); yes(); };
@@ -532,48 +539,44 @@ CÂU HỎI: ${q}`;
       this.closeModal(); Deck.generate({ ...f, count: f.count ? Math.min(40, Math.max(4, +f.count)) : 0 });
     };
   },
+  /* Đội AI: một màn hình cho cả ba khoá, kiểm tra cùng lúc, khoá nào chạy được thì lưu */
   settings() {
     if (Vault.on && !Vault.send) {
-      this.modal('Cài đặt AI', '<p>AI đang bị chặn để tài liệu không rời khỏi máy.</p><p>Nếu bật, câu hỏi và phần tài liệu liên quan sẽ được gửi tới nhà cung cấp AI bạn chọn (Anthropic, OpenAI hoặc Google). Đừng bật cho tài liệu không được phép đưa lên mạng.</p><div class="row end"><button class="btn" data-close>Giữ chặn</button><button class="btn pri" id="ai-allow">Cho phép dùng AI</button></div>');
-      $('#ai-allow').onclick = async () => { await Vault.req('POST', 'settings', { send: true }); Vault.lock('Đã cho phép dùng AI. Mở khoá, rồi bấm “Chưa bật AI” để nhập API key.'); };
+      this.modal('Đội AI', '<p>Lớp bảo mật đang giữ tài liệu ở lại máy này, nên Claude, ChatGPT và Gemini chưa được đọc.</p><p>Nếu cho phép, câu hỏi và phần tài liệu liên quan sẽ được gửi tới Anthropic, OpenAI, Google (những bên bạn có khoá). Đừng cho phép với tài liệu không được đưa lên mạng.</p><div class="row end"><button class="btn" data-close>Giữ tài liệu trên máy</button><button class="btn pri" id="ai-allow">Cho phép gửi</button></div>');
+      $('#ai-allow').onclick = async () => { await Vault.req('POST', 'settings', { send: true }); Vault.lock('Đã cho phép gửi. Mở khoá, rồi bấm “Đội AI” để dán khoá.'); };
       return;
     }
-    const c = AI.cfg, keys = { ...c.keys }, models = { ...c.models };
-    const list = [...(AI.sample ? [['claude-app', 'Claude trong ứng dụng', 'Không cần khoá, dùng tài khoản Claude của bạn']] : []), ...Object.entries(PROVIDERS).map(([k, p]) => [k, p.name, p.sub])];
-    let cur = PROVIDERS[c.provider] && (keys[c.provider] || !AI.sample) ? c.provider : list[0][0];
-    this.modal('Cài đặt AI', `<p>Đang dùng: <b>${esc(AI.label())}</b></p>
-      <div class="prov" role="radiogroup" aria-label="Nhà cung cấp AI">${list.map(([k, n, s]) => `<label class="pv"><input type="radio" name="pv" value="${k}" ${k === cur ? 'checked' : ''}><span><b>${esc(n)}</b><small>${esc(s)}</small><i>${keys[k] ? 'Đã có khoá' : k === 'claude-app' ? 'Sẵn sàng' : 'Chưa có khoá'}</i></span></label>`).join('')}</div>
-      <div id="pv-form" class="form"></div>
-      <p class="muted">Claude Code, Codex và Antigravity là công cụ lập trình chạy trên máy tính nên không nhúng được vào trang web. MVTC AI gọi thẳng các model đứng sau chúng qua API và tự làm nhiều bước: tìm nguồn, đọc toàn văn, lưu ghi chú, dựng slide. Khoá chỉ lưu ${Vault.on ? 'trong kho mã hoá trên máy bạn' : 'trong trình duyệt này'} và gửi thẳng tới máy chủ của nhà cung cấp.</p>
-      <div class="row end"><button class="btn" data-close>Đóng</button><button class="btn pri" id="pv-save">Lưu và dùng</button></div>`);
-    const grab = () => { if (!PROVIDERS[cur] || !$('#pv-key')) return; keys[cur] = $('#pv-key').value.trim(); models[cur] = $('#pv-model').value.trim(); };
-    const draw = () => {
-      if (!PROVIDERS[cur]) { $('#pv-form').innerHTML = '<p class="muted">App dùng Claude ngay trong ứng dụng Claude. Lần đầu dùng, Claude sẽ hỏi bạn cho phép.</p>'; return; }
-      const p = PROVIDERS[cur];
-      $('#pv-form').innerHTML = `<label>API key ${esc(p.name)}<input id="pv-key" type="password" autocomplete="off" placeholder="${esc(p.hint)}" value="${esc(keys[cur] || '')}"></label>
-        <div class="pv-model"><label>Model<input id="pv-model" list="pv-list" placeholder="${esc(p.model || 'Để trống để tự chọn model mới nhất')}" value="${esc(models[cur] || '')}"></label><button type="button" class="btn" id="pv-load">Kiểm tra khoá</button></div>
-        <datalist id="pv-list"></datalist><p class="muted" id="pv-msg">${p.model ? (cur === 'anthropic' ? 'Để trống thì app tự dùng Claude Opus mới nhất mà khoá gọi được (hiện là claude-opus-5-5); Opus mới ra là tự chuyển. Gõ tên khác nếu muốn, ví dụ claude-fable-5-2 hoặc claude-sonnet-5-5.' : `Để trống để dùng ${esc(p.model)}.`) + (cur === 'openai' ? ' Cần API key của OpenAI Platform. Gói ChatGPT không tự dùng được ở đây, nhưng gói Pro và Business có credit API để kích hoạt.' : '') : 'Bấm “Kiểm tra khoá” để xem các model khoá này dùng được.'}</p>
-        ${keys[cur] ? '<button type="button" class="link" id="pv-clear">Xoá khoá này</button>' : ''}`;
-      $('#pv-load').onclick = async () => {
-        const key = $('#pv-key').value.trim(); if (!key) return toast('Dán API key trước.', 'err');
-        $('#pv-msg').textContent = 'Đang kiểm tra…';
+    if (AI.sample) return this.modal('Đội AI', '<p>Bạn đang mở MVTC AI ngay trong Claude, nên app dùng Claude theo tài khoản của bạn, không cần khoá.</p><p>Trang chạy trong Claude không gọi được ChatGPT và Gemini. Muốn cả ba AI cùng làm, hãy mở bản web trên GitHub.</p><div class="row end"><button class="btn pri" data-close>Đã hiểu</button></div>');
+    const c = AI.cfg, P = Object.entries(PROVIDERS);
+    this.modal('Đội AI', `<form id="team" class="form" autocomplete="off"><p>Claude, ChatGPT và Gemini cùng làm một việc: hai AI viết nháp độc lập, trưởng nhóm đối chiếu và viết bản cuối, rồi một AI khác soát lỗi. Dán khoá một lần, lần sau app tự nhớ.</p>
+      ${P.map(([k, p]) => `<div class="tm"><div class="tm-h"><b>${p.name}</b><small>${esc(p.role)}</small><a href="${p.url}" target="_blank" rel="noopener noreferrer">Lấy khoá ${p.name}</a></div>
+        <input name="${k}" type="password" autocomplete="off" spellcheck="false" aria-label="Khoá API ${p.name}" placeholder="${esc(p.hint)}" value="${esc(c.keys[k] || '')}"><p class="tm-s" data-st="${k}" role="status"></p></div>`).join('')}
+      <details><summary>Chọn model (không bắt buộc)</summary><p class="muted">Để trống thì app tự dùng: Claude Opus mới nhất, ${esc(PROVIDERS.openai.model)}, Gemini Pro mới nhất.</p><div class="grid2">${P.map(([k, p]) => `<label>${p.name}<input name="m-${k}" list="l-${k}" placeholder="Tự chọn" value="${esc(c.models[k] || '')}"></label><datalist id="l-${k}"></datalist>`).join('')}</div></details>
+      <p class="muted">Chỉ có một hoặc hai khoá vẫn chạy được. Khoá lưu ${Vault.on ? 'trong kho mã hoá trên máy bạn' : 'trong trình duyệt này'} và chỉ gửi tới đúng hãng đó. Mỗi hãng tính tiền riêng theo lượng dùng; chế độ Kỹ gọi cả ba nên tốn hơn, chế độ Nhanh chỉ gọi một AI.</p>
+      <div class="row end"><button type="button" class="btn" data-close>Để sau</button><button class="btn pri">Kiểm tra và dùng</button></div></form>`);
+    $('#team').onsubmit = async e => {
+      e.preventDefault(); const f = e.target, b = $('button.pri', f), keys = {}, models = { ...c.models }; let bad = 0;
+      const val = P.map(([k]) => [k, f.elements[k].value.trim()]);
+      if (!val.some(x => x[1]) && !Object.keys(c.keys).length) return toast('Dán ít nhất một khoá trước.', 'err');
+      b.disabled = true; b.textContent = 'Đang kiểm tra…';
+      await Promise.all(val.map(async ([k, key]) => {
+        const st = $(`[data-st=${k}]`, f), m = f.elements['m-' + k].value.trim(); st.className = 'tm-s'; st.textContent = key ? 'Đang kiểm tra…' : '';
+        if (m) models[k] = m; else delete models[k];
+        if (key !== c.keys[k] && k === 'openai') delete models.image;
+        if (!key) return;
         try {
-          const ids = await AI.listModels(cur, key);
-          $('#pv-list').innerHTML = ids.map(i => `<option value="${esc(i)}">`).join('');
-          if (!$('#pv-model').value) $('#pv-model').value = AI.bestModel(cur, ids) || '';
-          $('#pv-msg').textContent = `Khoá hoạt động, dùng được ${ids.length} model. Bấm vào ô Model để chọn khác.`;
-        } catch (e) { $('#pv-msg').textContent = e.message; }
-      };
-      $('#pv-clear') && ($('#pv-clear').onclick = () => { keys[cur] = ''; models[cur] = ''; draw(); });
-    };
-    $$('input[name=pv]').forEach(r => r.onchange = () => { grab(); cur = r.value; draw(); });
-    draw();
-    $('#pv-save').onclick = () => {
-      grab();
-      if (PROVIDERS[cur] && !keys[cur]) return toast('Dán API key ' + PROVIDERS[cur].name + ' trước khi lưu.', 'err');
-      Object.keys(keys).forEach(k => { if (!keys[k]) delete keys[k]; });
-      AI.cfg = { provider: cur === 'claude-app' ? null : cur, keys, models };
-      AI.saveCfg(); this.refreshAI(); this.closeModal(); toast('Đang dùng ' + AI.label().replace('AI: ', '') + '.');
+          const ids = await AI.listModels(k, key); $('#l-' + k).innerHTML = ids.map(i => `<option value="${esc(i)}">`).join('');
+          const use = m || (PROVIDERS[k].model && ids.includes(PROVIDERS[k].model) && k !== 'anthropic' ? PROVIDERS[k].model : AI.bestModel(k, ids));
+          if (!use || (m && !ids.includes(m))) throw new Error(m ? `Khoá này không có model ${m}. Xoá ô model để app tự chọn.` : 'Khoá này chưa dùng được model nào.');
+          if (!m && use !== PROVIDERS[k].model && k !== 'anthropic') models[k] = use;
+          keys[k] = key; st.classList.add('ok'); st.textContent = 'Khoá chạy được · ' + use;
+        } catch (x) { bad++; st.classList.add('bad'); st.textContent = /fetch|network/i.test(x.message) ? 'Chưa kết nối được tới hãng này. Kiểm tra mạng rồi thử lại.' : x.message; }
+      }));
+      AI.cfg = { provider: null, keys, models }; AI.down = {}; AI._best = undefined; AI.saveCfg(); this.skipAI = false; this.refreshAI();
+      if (!f.isConnected || $('#modal').hidden) return;
+      b.disabled = false; b.textContent = 'Kiểm tra và dùng';
+      if (bad) return;
+      const n = Object.keys(keys).length; this.closeModal(); toast(n > 1 ? `${AI.names()} đang cùng làm việc.` : n ? `Đang dùng ${AI.names()}. Thêm khoá thứ hai để các AI soát lẫn nhau.` : 'Đã xoá các khoá.');
     };
   },
 
